@@ -1,0 +1,78 @@
+{
+  "name": "@adamblansett/next-rsc-boundary-guard",
+  "version": "0.1.0",
+  "description": "Zero-dependency static RSC boundary scanner, serialization inspector, and hardened Server Action wrapper for Next.js App Router.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Adam Blansett",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/adamblansett/next-rsc-boundary-guard.git"
+  },
+  "homepage": "https://github.com/adamblansett/next-rsc-boundary-guard#readme",
+  "bugs": {
+    "url": "https://github.com/adamblansett/next-rsc-boundary-guard/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "sideEffects": false,
+  "bin": {
+    "next-rsc-guard": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./server-actions": {
+      "types": "./dist/server-actions.d.ts",
+      "import": "./dist/server-actions.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm run build && npm test"
+  },
+  "keywords": [
+    "nextjs",
+    "react-server-components",
+    "rsc",
+    "server-actions",
+    "security",
+    "serialization",
+    "static-analysis",
+    "rate-limit",
+    "standard-schema"
+  ],
+  "dependencies": {},
+  "peerDependencies": {
+    "next": ">=14.0.0",
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@types/node": "^22.14.0",
+    "eslint": "^9.24.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.29.0",
+    "vitest": "^3.1.1"
+  }
+}
