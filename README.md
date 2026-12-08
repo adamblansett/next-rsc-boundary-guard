@@ -15,7 +15,10 @@ Or install as a dev dependency:
 ```bash
 npm install -D @adamblansett/next-rsc-boundary-guard
 npx next-rsc-guard scan ./app --format json --fail-on critical
+npx next-rsc-guard scan ./app --format sarif > rsc-guard.sarif
 ```
+
+See [`examples/guarded-action.ts`](./examples/guarded-action.ts) for a complete runnable Server Action example.
 
 ### 2. Harden Server Actions at runtime
 
@@ -76,18 +79,80 @@ const safeDto = assertRscSerializable({ id: '1', createdAtIso: '2026-01-01T00:00
 | `RSC-007` | `high` | Unsafe non-serializable value (`new Date()`, `BigInt`, `new Map`, `new Set`, functions) returned from Server Action or passed across RSC JSX boundary | Convert to JSON-safe primitives/arrays/ISO strings and verify with `assertRscSerializable` |
 | `RSC-008` | `high` | Raw `error.stack` or sensitive caught error leakage returned from Server Action | Log internals server-side and return `{ ok: false, error: { code, message } }` |
 
+## GitHub Code Scanning (SARIF 2.1.0)
+
+Generate a SARIF 2.1.0 report with `--format sarif` and upload it to GitHub Security alerts via `github/codeql-action/upload-sarif`:
+
+```yaml
+name: RSC Boundary Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rsc-guard:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Next.js RSC Boundary Guard
+        run: npx -y @adamblansett/next-rsc-boundary-guard scan ./src --format sarif > rsc-guard.sarif
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: rsc-guard.sarif
+```
+
+## Inline Suppressions
+
+Suppress intentional exceptions on the **same line** or the **immediately following line** with `rsc-guard-ignore` comments:
+
+```ts
+'use server';
+
+// Suppress a single rule on the following line (e.g. intentionally public contact form):
+// rsc-guard-ignore RSC-006
+export async function submitPublicContact(raw: unknown) {
+  const session = await getSession();
+  const parsed = contactSchema.parse(raw);
+  return { receivedBy: session.userId, email: parsed.email };
+}
+```
+
+Multiple comma-separated rules are also supported on the same or immediately following line:
+
+```tsx
+'use client';
+
+/* rsc-guard-ignore RSC-001, RSC-006 */
+export const debugFlag = process.env.INTERNAL_DEBUG_FLAG;
+```
+
+Suppressed findings are omitted from `findings` and counted in `report.suppressedCount` (and `runs[0].properties.suppressedCount` in SARIF output).
+
 ## Programmatic Scanner API
 
 ```ts
 import {
   formatScanReportJson,
   formatScanReportMarkdown,
+  formatScanReportSarif,
   scanFiles,
   scanProject,
 } from '@adamblansett/next-rsc-boundary-guard';
 
 const report = await scanProject('./app');
+console.log(`Suppressed findings: ${report.suppressedCount}`);
 console.log(formatScanReportMarkdown(report));
+console.log(formatScanReportSarif(report));
 ```
 
 ## Related OSS Tools

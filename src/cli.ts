@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import {
   formatScanReportJson,
   formatScanReportMarkdown,
+  formatScanReportSarif,
   scanProject,
 } from './scanner/index.js';
 import type { ScanReport, Severity } from './types.js';
@@ -16,12 +17,12 @@ export interface CliIo {
   cwd?: string;
 }
 
-type OutputFormat = 'markdown' | 'json';
+type OutputFormat = 'markdown' | 'json' | 'sarif';
 
 const CLI_VERSION = '0.1.0';
 
 const USAGE = `Usage:
-  next-rsc-guard scan [dir] [--format markdown|json] [--fail-on critical|high|medium]
+  next-rsc-guard scan [dir] [--format markdown|json|sarif] [--fail-on critical|high|medium]
   next-rsc-guard --help
   next-rsc-guard --version`;
 
@@ -52,7 +53,7 @@ function shouldFail(report: ScanReport, failOn: Severity | undefined): boolean {
 }
 
 function isOutputFormat(value: string): value is OutputFormat {
-  return value === 'markdown' || value === 'json';
+  return value === 'markdown' || value === 'json' || value === 'sarif';
 }
 
 function isSeverity(value: string): value is Severity {
@@ -89,7 +90,9 @@ export async function runCli(
     if (arg === '--format') {
       const next = argv[i + 1];
       if (!next || !isOutputFormat(next)) {
-        io.stderr(`Invalid --format value "${next ?? ''}". Expected "markdown" or "json".\n`);
+        io.stderr(
+          `Invalid --format value "${next ?? ''}". Expected "markdown", "json", or "sarif".\n`,
+        );
         return 2;
       }
       format = next;
@@ -99,7 +102,7 @@ export async function runCli(
     if (arg.startsWith('--format=')) {
       const val = arg.slice('--format='.length);
       if (!isOutputFormat(val)) {
-        io.stderr(`Invalid --format value "${val}". Expected "markdown" or "json".\n`);
+        io.stderr(`Invalid --format value "${val}". Expected "markdown", "json", or "sarif".\n`);
         return 2;
       }
       format = val;
@@ -153,8 +156,14 @@ export async function runCli(
   }
 
   const report = await scanProject(resolvedDir);
-  const rendered =
-    format === 'json' ? formatScanReportJson(report) : formatScanReportMarkdown(report);
+  let rendered: string;
+  if (format === 'json') {
+    rendered = formatScanReportJson(report);
+  } else if (format === 'sarif') {
+    rendered = formatScanReportSarif(report);
+  } else {
+    rendered = formatScanReportMarkdown(report);
+  }
   io.stdout(`${rendered}\n`);
 
   return shouldFail(report, failOn) ? 1 : 0;

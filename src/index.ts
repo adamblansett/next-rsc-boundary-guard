@@ -1,8 +1,17 @@
 export {
   formatScanReportJson,
   formatScanReportMarkdown,
+  formatScanReportSarif,
   scanFiles,
   scanProject,
+  type SarifLevel,
+  type SarifLocation,
+  type SarifLog,
+  type SarifMessage,
+  type SarifPhysicalLocation,
+  type SarifResult,
+  type SarifRule,
+  type SarifRun,
 } from './scanner/index.js';
 export { ALL_RULE_IDS, RSC_RULES } from './scanner/rules.js';
 export {

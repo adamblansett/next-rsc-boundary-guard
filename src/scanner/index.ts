@@ -17,12 +17,24 @@ import {
   extractJsxPropExpressions,
   extractReturnStatements,
   extractServerActions,
+  extractSuppressionDirectives,
   getLineAndColumn,
   getLineSnippet,
   stripCommentsPreservingLines,
   type LineIndex,
 } from './parser.js';
 import { ALL_RULE_IDS, RSC_RULES } from './rules.js';
+export {
+  formatScanReportSarif,
+  type SarifLevel,
+  type SarifLocation,
+  type SarifLog,
+  type SarifMessage,
+  type SarifPhysicalLocation,
+  type SarifResult,
+  type SarifRule,
+  type SarifRun,
+} from './sarif.js';
 
 const DEFAULT_IGNORE_DIRS = new Set([
   'node_modules',
@@ -182,15 +194,21 @@ function findNonSerializableReason(expression: string, isJsxProp: boolean): stri
   return null;
 }
 
+interface SingleFileScanResult {
+  findings: ScanFinding[];
+  suppressedCount: number;
+}
+
 function scanSingleFile(
   filePath: string,
   content: string,
   enabledRules: ReadonlySet<RuleId>,
-): ScanFinding[] {
+): SingleFileScanResult {
   const findings: ScanFinding[] = [];
   const normalizedPath = filePath.replace(/\\/g, '/');
   const lineIndex = buildLineIndex(content);
   const code = stripCommentsPreservingLines(content);
+  const suppressions = extractSuppressionDirectives(content);
   const directive = detectModuleDirective(code);
 
   // Client Component checks: RSC-001, RSC-002, RSC-003
@@ -458,7 +476,21 @@ function scanSingleFile(
     }
   }
 
-  return findings;
+  if (suppressions.size === 0) {
+    return { findings, suppressedCount: 0 };
+  }
+
+  const activeFindings: ScanFinding[] = [];
+  let suppressedCount = 0;
+  for (const finding of findings) {
+    if (suppressions.get(finding.line)?.has(finding.ruleId)) {
+      suppressedCount += 1;
+    } else {
+      activeFindings.push(finding);
+    }
+  }
+
+  return { findings: activeFindings, suppressedCount };
 }
 
 function buildSummary(findings: readonly ScanFinding[]): ScanSummary {
@@ -496,9 +528,12 @@ export function scanFiles(
 ): ScanReport {
   const enabledRules = new Set<RuleId>(options.rules ?? ALL_RULE_IDS);
   const findings: ScanFinding[] = [];
+  let suppressedCount = 0;
 
   for (const file of files) {
-    findings.push(...scanSingleFile(file.path, file.content, enabledRules));
+    const fileResult = scanSingleFile(file.path, file.content, enabledRules);
+    findings.push(...fileResult.findings);
+    suppressedCount += fileResult.suppressedCount;
   }
 
   findings.sort((a, b) => {
@@ -510,6 +545,7 @@ export function scanFiles(
 
   return {
     scannedFiles: files.length,
+    suppressedCount,
     findings,
     summary: buildSummary(findings),
   };
@@ -567,6 +603,7 @@ export async function scanProject(
   return {
     rootDir: resolvedRoot,
     scannedFiles: report.scannedFiles,
+    suppressedCount: report.suppressedCount,
     findings: report.findings,
     summary: report.summary,
   };
@@ -585,6 +622,9 @@ export function formatScanReportMarkdown(report: ScanReport): string {
   }
   lines.push(`- **Scanned Files:** ${report.scannedFiles}`);
   lines.push(`- **Total Findings:** ${report.summary.total}`);
+  if (report.suppressedCount > 0) {
+    lines.push(`- **Suppressed Findings:** ${report.suppressedCount}`);
+  }
   lines.push(
     `- **By Severity:** critical: ${report.summary.bySeverity.critical}, high: ${report.summary.bySeverity.high}, medium: ${report.summary.bySeverity.medium}`,
   );

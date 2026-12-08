@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli.js';
+import type { SarifLog } from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -82,5 +83,42 @@ describe('next-rsc-guard CLI', () => {
 
     const badDir = createBufferedIo();
     expect(await runCli(['scan', 'fixtures/does-not-exist'], badDir.io)).toBe(2);
+  });
+
+  it('scans vulnerable-app as SARIF 2.1.0 with --format sarif', async () => {
+    const buf = createBufferedIo();
+    const code = await runCli(
+      ['scan', 'fixtures/vulnerable-app', '--format', 'sarif'],
+      buf.io,
+    );
+
+    expect(code).toBe(0);
+    expect(buf.getStderr()).toBe('');
+    const sarif = JSON.parse(buf.getStdout()) as SarifLog;
+    expect(sarif.version).toBe('2.1.0');
+    expect(sarif.$schema).toContain('sarif-2.1.0');
+    expect(sarif.runs[0].tool.driver.rules).toHaveLength(8);
+    expect(sarif.runs[0].results.length).toBeGreaterThan(0);
+    expect(sarif.runs[0].results[0]?.locations[0]?.physicalLocation.artifactLocation.uri).toBeTruthy();
+  });
+
+  it('scans safe-app as SARIF 2.1.0 with --format=sarif and --fail-on medium returning exit 0', async () => {
+    const buf = createBufferedIo();
+    const code = await runCli(
+      ['scan', 'fixtures/safe-app', '--format=sarif', '--fail-on', 'medium'],
+      buf.io,
+    );
+
+    expect(code).toBe(0);
+    expect(buf.getStderr()).toBe('');
+    const sarif = JSON.parse(buf.getStdout()) as SarifLog;
+    expect(sarif.version).toBe('2.1.0');
+    expect(sarif.runs[0].results).toEqual([]);
+  });
+
+  it('documents sarif format in --help output', async () => {
+    const buf = createBufferedIo();
+    expect(await runCli(['--help'], buf.io)).toBe(0);
+    expect(buf.getStdout()).toContain('--format markdown|json|sarif');
   });
 });

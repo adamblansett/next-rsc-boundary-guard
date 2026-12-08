@@ -44,6 +44,7 @@ export interface ScanSummary {
 export interface ScanReport {
   rootDir?: string;
   scannedFiles: number;
+  suppressedCount: number;
   findings: ScanFinding[];
   summary: ScanSummary;
 }

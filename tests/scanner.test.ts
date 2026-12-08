@@ -2,10 +2,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_RULE_IDS,
   formatScanReportJson,
   formatScanReportMarkdown,
+  formatScanReportSarif,
   scanFiles,
   scanProject,
+  type SarifLog,
 } from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -276,7 +279,152 @@ export async function deleteOrder(raw: unknown) {
     expect(markdown).toContain('client.tsx:2:');
 
     const json = formatScanReportJson(report);
-    const parsed = JSON.parse(json) as { summary: { total: number } };
+    const parsed = JSON.parse(json) as { summary: { total: number }; suppressedCount: number };
     expect(parsed.summary.total).toBe(1);
+    expect(parsed.suppressedCount).toBe(0);
+  });
+
+  it('formats reports as valid SARIF 2.1.0 with all 8 rules and physicalLocation mappings', () => {
+    const report = scanFiles([
+      {
+        path: 'app\\client.tsx',
+        content: `'use client';\nexport const secret = process.env.DB_PASS;`,
+      },
+      {
+        path: 'actions/public.ts',
+        content: `'use server';
+export async function submit(raw: unknown) {
+  const session = await getSession();
+  const parsed = schema.parse(raw);
+  return { session, parsed };
+}`,
+      },
+    ]);
+
+    const sarifRaw = formatScanReportSarif(report);
+    const sarif = JSON.parse(sarifRaw) as SarifLog;
+
+    expect(sarif.$schema).toContain('sarif-2.1.0');
+    expect(sarif.version).toBe('2.1.0');
+    expect(sarif.runs).toHaveLength(1);
+
+    const run = sarif.runs[0];
+    expect(run.tool.driver.name).toBe('next-rsc-boundary-guard');
+    expect(run.tool.driver.rules.map((r) => r.id)).toEqual([...ALL_RULE_IDS]);
+    expect(run.results).toHaveLength(2);
+
+    const rsc001Result = run.results.find((r) => r.ruleId === 'RSC-001');
+    expect(rsc001Result).toBeDefined();
+    expect(rsc001Result?.level).toBe('error');
+    expect(rsc001Result?.locations[0]?.physicalLocation.artifactLocation.uri).toBe('app/client.tsx');
+    expect(rsc001Result?.locations[0]?.physicalLocation.region.startLine).toBe(2);
+    expect(rsc001Result?.locations[0]?.physicalLocation.region.startColumn).toBeGreaterThan(0);
+
+    const rsc006Result = run.results.find((r) => r.ruleId === 'RSC-006');
+    expect(rsc006Result).toBeDefined();
+    expect(rsc006Result?.level).toBe('warning');
+    expect(run.properties.scannedFiles).toBe(2);
+    expect(run.properties.suppressedCount).toBe(0);
+  });
+
+  it('formats zero-finding reports as valid SARIF 2.1.0 with empty results', () => {
+    const report = scanFiles([
+      {
+        path: 'app/safe.tsx',
+        content: `'use client';\nexport const site = process.env.NEXT_PUBLIC_SITE_URL;`,
+      },
+    ]);
+
+    const sarif = JSON.parse(formatScanReportSarif(report)) as SarifLog;
+    expect(sarif.version).toBe('2.1.0');
+    expect(sarif.runs[0].tool.driver.rules).toHaveLength(8);
+    expect(sarif.runs[0].results).toEqual([]);
+    expect(sarif.runs[0].properties.suppressedCount).toBe(0);
+  });
+
+  it('suppresses findings with // rsc-guard-ignore on the same or immediately following line', () => {
+    const report = scanFiles([
+      {
+        path: 'actions/contact.ts',
+        content: `'use server';
+// rsc-guard-ignore RSC-006
+export async function submitContact(raw: unknown) {
+  const session = await getSession();
+  const parsed = schema.parse(raw);
+  return { session, parsed };
+}
+
+export async function pingPublic() { // rsc-guard-ignore RSC-005
+  await rateLimiter.check('global');
+  return { ok: true };
+}`,
+      },
+    ]);
+
+    expect(report.findings).toEqual([]);
+    expect(report.summary.total).toBe(0);
+    expect(report.suppressedCount).toBe(2);
+  });
+
+  it('suppresses multiple comma-separated rules with /* rsc-guard-ignore ... */ and reports suppressedCount', () => {
+    const report = scanFiles([
+      {
+        path: 'client-suppressed.tsx',
+        content: `'use client';
+/* rsc-guard-ignore RSC-001, RSC-006 */
+export const debugFlag = process.env.INTERNAL_DEBUG_FLAG;`,
+      },
+      {
+        path: 'actions/multi.ts',
+        content: `'use server';
+/* rsc-guard-ignore RSC-005, RSC-006 */
+export async function publicWebhook(raw: unknown) {
+  const parsed = schema.parse(raw);
+  return { parsed };
+}`,
+      },
+    ]);
+
+    expect(report.findings).toEqual([]);
+    expect(report.suppressedCount).toBe(3);
+
+    const sarif = JSON.parse(formatScanReportSarif(report)) as SarifLog;
+    expect(sarif.runs[0].properties.suppressedCount).toBe(3);
+  });
+
+  it('does not suppress unrelated rules, distant lines, or directives inside string literals', () => {
+    const report = scanFiles([
+      {
+        path: 'client-edge.tsx',
+        content: `'use client';
+// rsc-guard-ignore RSC-006
+
+export const a = process.env.SECRET_A;
+const note = '// rsc-guard-ignore RSC-001';
+export const b = process.env.SECRET_B;
+/* rsc-guard-ignore RSC-002 */
+export const c = process.env.SECRET_C;`,
+      },
+    ]);
+
+    expect(report.suppressedCount).toBe(0);
+    expect(report.findings.filter((f) => f.ruleId === 'RSC-001')).toHaveLength(3);
+  });
+
+  it('includes suppressedCount in markdown report when findings are suppressed', () => {
+    const report = scanFiles([
+      {
+        path: 'client.tsx',
+        content: `'use client';
+// rsc-guard-ignore RSC-001
+export const flag = process.env.DEBUG_MODE;
+export const exposed = process.env.SECRET_KEY;`,
+      },
+    ]);
+
+    expect(report.suppressedCount).toBe(1);
+    expect(report.summary.total).toBe(1);
+    const md = formatScanReportMarkdown(report);
+    expect(md).toContain('- **Suppressed Findings:** 1');
   });
 });

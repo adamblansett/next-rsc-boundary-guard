@@ -1,3 +1,6 @@
+import type { RuleId } from '../types.js';
+import { ALL_RULE_IDS } from './rules.js';
+
 export interface LineIndex {
   lineStarts: number[];
   lines: string[];
@@ -194,6 +197,191 @@ export function stripCommentsPreservingLines(source: string): string {
   }
 
   return out.join('');
+}
+
+const VALID_RULE_IDS = new Set<string>(ALL_RULE_IDS);
+
+function addSuppressedRule(
+  suppressions: Map<number, Set<RuleId>>,
+  targetLine: number,
+  ruleId: RuleId,
+): void {
+  let set = suppressions.get(targetLine);
+  if (!set) {
+    set = new Set<RuleId>();
+    suppressions.set(targetLine, set);
+  }
+  set.add(ruleId);
+}
+
+function recordCommentSuppressions(
+  commentText: string,
+  startLine: number,
+  endLine: number,
+  suppressions: Map<number, Set<RuleId>>,
+): void {
+  const commentLines = commentText.split(/\r?\n/);
+  for (let offset = 0; offset < commentLines.length; offset += 1) {
+    const lineText = commentLines[offset] ?? '';
+    const directiveLine = startLine + offset;
+    const directiveRe = /\brsc-guard-ignore\b([^\r\n]*)/gi;
+    let match: RegExpExecArray | null;
+    while ((match = directiveRe.exec(lineText)) !== null) {
+      const tail = match[1] ?? '';
+      const ruleListMatch = /^(?:\s*:?\s*)((?:RSC-\d{3}(?:\s*,\s*|\s+)?)+)/i.exec(tail);
+      if (!ruleListMatch?.[1]) {
+        continue;
+      }
+      const ruleTokens = ruleListMatch[1].match(/RSC-\d{3}/gi) ?? [];
+      for (const rawToken of ruleTokens) {
+        const normalized = rawToken.toUpperCase();
+        if (!VALID_RULE_IDS.has(normalized)) {
+          continue;
+        }
+        const ruleId = normalized as RuleId;
+        addSuppressedRule(suppressions, directiveLine, ruleId);
+        addSuppressedRule(suppressions, endLine, ruleId);
+        addSuppressedRule(suppressions, endLine + 1, ruleId);
+      }
+    }
+  }
+}
+
+/**
+ * Extracts inline suppression directives from JS/TS comments while ignoring string literals.
+ * Supports `// rsc-guard-ignore RSC-006` and `/* rsc-guard-ignore RSC-001, RSC-006 *\/`
+ * suppressing matching rules on the same or immediately following line.
+ */
+export function extractSuppressionDirectives(source: string): Map<number, Set<RuleId>> {
+  const suppressions = new Map<number, Set<RuleId>>();
+  const templateBraceDepths: number[] = [];
+  let mode: 'code' | 'single' | 'double' | 'template' | 'line_comment' | 'block_comment' = 'code';
+  let line = 1;
+  let commentStartLine = 1;
+  let commentChars: string[] = [];
+
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i] ?? '';
+    const next = source[i + 1] ?? '';
+
+    if (mode === 'line_comment') {
+      if (ch === '\n') {
+        recordCommentSuppressions(commentChars.join(''), commentStartLine, line, suppressions);
+        commentChars = [];
+        line += 1;
+        mode = 'code';
+      } else {
+        commentChars.push(ch);
+      }
+      continue;
+    }
+
+    if (mode === 'block_comment') {
+      if (ch === '*' && next === '/') {
+        recordCommentSuppressions(commentChars.join(''), commentStartLine, line, suppressions);
+        commentChars = [];
+        i += 1;
+        mode = 'code';
+      } else {
+        if (ch === '\n') {
+          line += 1;
+        }
+        commentChars.push(ch);
+      }
+      continue;
+    }
+
+    if (mode === 'single') {
+      if (ch === '\\' && i + 1 < source.length) {
+        if (next === '\n') line += 1;
+        i += 1;
+      } else if (ch === "'") {
+        mode = 'code';
+      } else if (ch === '\n') {
+        line += 1;
+      }
+      continue;
+    }
+
+    if (mode === 'double') {
+      if (ch === '\\' && i + 1 < source.length) {
+        if (next === '\n') line += 1;
+        i += 1;
+      } else if (ch === '"') {
+        mode = 'code';
+      } else if (ch === '\n') {
+        line += 1;
+      }
+      continue;
+    }
+
+    if (mode === 'template') {
+      if (ch === '\\' && i + 1 < source.length) {
+        if (next === '\n') line += 1;
+        i += 1;
+      } else if (ch === '$' && next === '{') {
+        i += 1;
+        templateBraceDepths.push(1);
+        mode = 'code';
+      } else if (ch === '`') {
+        mode = 'code';
+      } else if (ch === '\n') {
+        line += 1;
+      }
+      continue;
+    }
+
+    if (ch === '\n') {
+      line += 1;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      commentStartLine = line;
+      commentChars = [];
+      i += 1;
+      mode = 'line_comment';
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      commentStartLine = line;
+      commentChars = [];
+      i += 1;
+      mode = 'block_comment';
+      continue;
+    }
+    if (ch === "'") {
+      mode = 'single';
+      continue;
+    }
+    if (ch === '"') {
+      mode = 'double';
+      continue;
+    }
+    if (ch === '`') {
+      mode = 'template';
+      continue;
+    }
+    if (ch === '{' && templateBraceDepths.length > 0) {
+      const top = templateBraceDepths[templateBraceDepths.length - 1] ?? 0;
+      templateBraceDepths[templateBraceDepths.length - 1] = top + 1;
+      continue;
+    }
+    if (ch === '}' && templateBraceDepths.length > 0) {
+      const top = (templateBraceDepths[templateBraceDepths.length - 1] ?? 1) - 1;
+      if (top === 0) {
+        templateBraceDepths.pop();
+        mode = 'template';
+      } else {
+        templateBraceDepths[templateBraceDepths.length - 1] = top;
+      }
+    }
+  }
+
+  if (mode === 'line_comment' || mode === 'block_comment') {
+    recordCommentSuppressions(commentChars.join(''), commentStartLine, line, suppressions);
+  }
+
+  return suppressions;
 }
 
 export function detectModuleDirective(
