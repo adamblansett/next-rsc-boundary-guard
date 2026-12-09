@@ -7,7 +7,7 @@
   "author": "Adam Blansett",
   "repository": {
     "type": "git",
-    "url": "https://github.com/adamblansett/next-rsc-boundary-guard.git"
+    "url": "git+https://github.com/adamblansett/next-rsc-boundary-guard.git"
   },
   "homepage": "https://github.com/adamblansett/next-rsc-boundary-guard#readme",
   "bugs": {
@@ -18,7 +18,7 @@
   },
   "sideEffects": false,
   "bin": {
-    "next-rsc-guard": "./dist/cli.js"
+    "next-rsc-guard": "dist/cli.js"
   },
   "exports": {
     ".": {
