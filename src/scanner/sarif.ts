@@ -70,7 +70,7 @@ export interface SarifLog {
 
 const SARIF_SCHEMA_URI = 'https://json.schemastore.org/sarif-2.1.0.json';
 const TOOL_INFORMATION_URI = 'https://github.com/adamblansett/next-rsc-boundary-guard';
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.2.0';
 
 function mapSeverityToSarifLevel(severity: Severity): SarifLevel {
   if (severity === 'critical' || severity === 'high') {

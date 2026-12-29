@@ -1,6 +1,6 @@
 {
   "name": "@adamblansett/next-rsc-boundary-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency static RSC boundary scanner, serialization inspector, and hardened Server Action wrapper for Next.js App Router.",
   "type": "module",
   "license": "MIT",
