@@ -33,7 +33,7 @@ describe('next-rsc-guard CLI', () => {
 
     const verBuf = createBufferedIo();
     expect(await runCli(['--version'], verBuf.io)).toBe(0);
-    expect(verBuf.getStdout().trim()).toBe('0.1.0');
+    expect(verBuf.getStdout().trim()).toBe('0.2.0');
   });
 
   it('scans vulnerable-app as JSON with exit 0 when --fail-on is omitted', async () => {

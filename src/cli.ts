@@ -19,7 +19,7 @@ export interface CliIo {
 
 type OutputFormat = 'markdown' | 'json' | 'sarif';
 
-const CLI_VERSION = '0.1.0';
+const CLI_VERSION = '0.2.0';
 
 const USAGE = `Usage:
   next-rsc-guard scan [dir] [--format markdown|json|sarif] [--fail-on critical|high|medium]
