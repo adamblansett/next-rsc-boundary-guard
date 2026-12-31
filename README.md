@@ -2,6 +2,9 @@
 
 Zero-dependency static RSC boundary scanner, runtime serialization inspector, and hardened Server Action wrapper for Next.js App Router (`next >=14`, `react >=18`).
 
+> **Important Security Boundary Disclaimer (Not a Security Certification):**
+> `next-rsc-boundary-guard` is an automated static RSC boundary scanner and wrapper provided **"as is"**, without warranty of any kind, under the MIT License. Checks **do not guarantee complete prevention of server-to-client secret leaks, regulatory compliance, or production readiness**; validate boundaries and Server Actions with qualified engineers before production deployment.
+
 ## 60-Second Quickstart
 
 ### 1. Scan your Next.js codebase from the CLI
