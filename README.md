@@ -4,6 +4,8 @@ Zero-dependency static RSC boundary scanner, runtime serialization inspector, an
 
 > **Important Security Boundary Disclaimer (Not a Security Certification):**
 > `next-rsc-boundary-guard` is an automated static RSC boundary scanner and wrapper provided **"as is"**, without warranty of any kind, under the MIT License. Checks **do not guarantee complete prevention of server-to-client secret leaks, regulatory compliance, or production readiness**; validate boundaries and Server Actions with qualified engineers before production deployment.
+> **AI & Automated Output Notice:** AI models and automated tools can make mistakes—outputs may be inaccurate, incomplete, outdated, or hallucinated and do not constitute financial, investment, accounting, tax, legal, or other professional advice. Always verify results independently with a qualified professional before acting or relying on them.
+> **No Liability (Use at Your Own Risk):** Neither the author nor any contributors shall be held liable for any direct, indirect, incidental, consequential, financial, or other damages, losses, penalties, or decisions arising from the use of or reliance on this software or its outputs.
 
 ## 60-Second Quickstart
 
